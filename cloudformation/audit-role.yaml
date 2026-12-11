@@ -1,0 +1,84 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  FoldNine AWS Cost Audit - read-only IAM role. The auditor's account can assume it
+  only with the agreed External ID. It can read configuration, billing and cost
+  recommendations and cannot change anything. Delete this stack when the audit is finished.
+
+Parameters:
+  AuditorAccountId:
+    Type: String
+    Description: AWS account ID of the auditor (FoldNine), 12 digits.
+    AllowedPattern: "^[0-9]{12}$"
+  ExternalId:
+    Type: String
+    Description: Secret shared only between you and the auditor (at least 12 characters).
+    MinLength: 12
+    NoEcho: true
+  RoleName:
+    Type: String
+    Default: FoldNineCostAuditReadOnly
+
+Resources:
+  AuditRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Ref RoleName
+      Description: Read-only access for a FoldNine AWS cost audit. Delete when the audit is finished.
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AllowAuditorAssumeRole
+            Effect: Allow
+            Principal:
+              AWS: !Sub "arn:aws:iam::${AuditorAccountId}:root"
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                sts:ExternalId: !Ref ExternalId
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/job-function/ViewOnlyAccess
+        - arn:aws:iam::aws:policy/AWSBillingReadOnlyAccess
+      Policies:
+        - PolicyName: foldnine-cost-read
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: CostRecommendationsRead
+                Effect: Allow
+                Action:
+                  - ce:Get*
+                  - ce:Describe*
+                  - ce:List*
+                  - cost-optimization-hub:Get*
+                  - cost-optimization-hub:List*
+                  - compute-optimizer:Get*
+                  - compute-optimizer:Describe*
+                  - savingsplans:Describe*
+                  - pricing:GetProducts
+                  - pricing:DescribeServices
+                Resource: "*"
+              - Sid: MetricsAndVersionsRead
+                Effect: Allow
+                Action:
+                  - cloudwatch:GetMetricData
+                  - cloudwatch:GetMetricStatistics
+                  - cloudwatch:ListMetrics
+                  - eks:DescribeCluster
+                  - eks:DescribeClusterVersions
+                  - eks:ListClusters
+                  - rds:DescribeDBInstances
+                  - rds:DescribeDBClusters
+                  - rds:DescribeDBEngineVersions
+                  - logs:DescribeLogGroups
+                Resource: "*"
+      Tags:
+        - Key: Purpose
+          Value: cost-audit
+        - Key: Auditor
+          Value: FoldNine
+
+Outputs:
+  RoleArn:
+    Description: Send this ARN to the auditor.
+    Value: !GetAtt AuditRole.Arn
